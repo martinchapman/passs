@@ -14,6 +14,7 @@ sh -c "$(curl -fsSL https://raw.githubusercontent.com/martinchapman/passs/main/i
 
 Entries under `vault/` are pushed as a single encrypted file (`.vault.enc`), so their names never reach the remote.
 `passs git push` encrypts the vault before pushing, and `passs git pull` decrypts it after pulling.
+`passs init` re-encrypts the vault with the rest of the store, so the store moves to new keys with `passs init <gpg-id>...` rather than `pass init`.
 
 ## Development
 

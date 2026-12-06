@@ -307,6 +307,8 @@ vault_unseal() {
 		move_file "$temp_dir" "$(vault_dir)"
 }
 
+reencrypt() { pass "$@" && vault_seal; }
+
 passs_help() {
 	vault="$(vault_name)"
 	cat <<EOF
@@ -318,6 +320,7 @@ Commands:
   description pass-name <text>      Set an entry's description and commit it
   description get pass-name         Print an entry's description
   lint [--fix]                      Report store structure problems, and fix them with --fix
+  init gpg-id...                    Run pass init, then re-encrypt the vault to the same keys
   generate|insert --secret pass-folder/id [pass args]
                                     Run pass generate or insert for the pass-folder/hidden-credentials-N holding the id (or a new one), then add 'login: <id>' after the password
   git push|pull [args]              Run pass git, encrypting and decrypting the vault
@@ -381,6 +384,7 @@ passs_main() {
 		*) lint ;;
 		esac
 		;;
+	init) reencrypt "$@" ;;
 	git)
 		case "$2" in
 		push) vault_seal && pass "$@" ;;
