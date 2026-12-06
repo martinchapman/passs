@@ -1,8 +1,17 @@
+## [0.1.14] - 2026-12-06
+
+### 🚀 Features
+
+- Add init and changelog commands (#43)
 ## [0.1.13] - 2026-10-13
 
 ### 🐛 Bug Fixes
 
 - Secret flag position and regeneration (#41)
+
+### ⚙️ Miscellaneous Tasks
+
+- V0.1.13 (#42)
 ## [0.1.12] - 2026-10-10
 
 ### ⚙️ Miscellaneous Tasks
