@@ -307,6 +307,70 @@ vault_unseal() {
 		move_file "$temp_dir" "$(vault_dir)"
 }
 
+changelog_path() { echo "$(password_store_dir)/CHANGELOG.md"; }
+changelog_bulk_limit() { echo 20; }
+changelog_session_gap() { echo 600; }
+
+changelog_last_commit() { store_git log -1 --format=%H -- CHANGELOG.md; }
+
+changelog_history() {
+	since="$(changelog_last_commit)"
+	store_git log --no-merges -M --name-status --date=format:%Y-%m --format='@%ad%x09%at%x09%s' ${since:+"$since..HEAD"}
+}
+
+changelog_history_items() {
+	awk -F '\t' -v limit="$(changelog_bulk_limit)" -v gap="$(changelog_session_gap)" '
+		function flush_session(  commit, index_) {
+			for (commit = 1; commit <= commits; commit++) {
+				if (subjects[commit] ~ /^Reencrypt password store/) continue
+				if (session_count <= limit && subjects[commit] !~ /[Ll]int/)
+					for (index_ = 1; index_ <= counts[commit]; index_++) print months[commit] "\t" kinds[commit, index_] "\t" names[commit, index_]
+				if (subjects[commit] !~ /^(Add (given|generated) password for |Replace generated password for |Edit password for |Remove .* from store\.$|Rename .* to |Copy .* to |Add current contents of password store|Configure git repository for gpg file diff|Set GPG id to |Update vault$|Remove vault$|Add tag |(Add|Update) description for |\[Android Password Store\])/)
+					print months[commit] "\tChanged\t" subjects[commit]
+			}
+			commits = 0
+			session_count = 0
+		}
+		/^@/ {
+			if (commits && previous - $2 > gap) flush_session()
+			previous = $2
+			commits++
+			months[commits] = substr($1, 2)
+			subjects[commits] = $3
+			counts[commits] = 0
+			next
+		}
+		$NF !~ /\.gpg$/ || $NF ~ /^vault\// { next }
+		{ session_count++ }
+		$1 ~ /^[AMD]/ {
+			index_ = ++counts[commits]
+			kinds[commits, index_] = $1 ~ /^A/ ? "Added" : $1 ~ /^M/ ? "Changed" : "Removed"
+			names[commits, index_] = substr($NF, 1, length($NF) - 4)
+		}
+		END { flush_session() }'
+}
+
+changelog_file_items() {
+	[ -f "$(changelog_path)" ] || return 0
+	awk '/^## / { month = $2 } /^### / { kind = $2 } /^- / { print month "\t" kind "\t" substr($0, 3) }' "$(changelog_path)"
+}
+
+changelog_render() {
+	LC_ALL=C sort -t "$(printf '\t')" -k1,1r -k2,2 -k3,3 -u | awk -F '\t' '
+		BEGIN { print "# Changelog\n\nGenerated from the commit history of this store, newest month first." }
+		$1 != month { month = $1; kind = ""; print "\n## " month }
+		$2 != kind { kind = $2; print "\n### " kind "\n" }
+		{ print "- " $3 }'
+}
+
+changelog() {
+	rendered="$(store_temp_path changelog.md)"
+	{ changelog_file_items && changelog_history | changelog_history_items; } | changelog_render >"$rendered" &&
+		move_file "$rendered" "$(changelog_path)"
+}
+
+reencrypt() { pass "$@" && vault_seal; }
+
 passs_help() {
 	vault="$(vault_name)"
 	cat <<EOF
@@ -318,6 +382,8 @@ Commands:
   description pass-name <text>      Set an entry's description and commit it
   description get pass-name         Print an entry's description
   lint [--fix]                      Report store structure problems, and fix them with --fix
+  init gpg-id...                    Run pass init, then re-encrypt the vault to the same keys
+  changelog                         Add the entries each commit since CHANGELOG.md last changed added, changed or removed to it, by month
   generate|insert --secret pass-folder/id [pass args]
                                     Run pass generate or insert for the pass-folder/hidden-credentials-N holding the id (or a new one), then add 'login: <id>' after the password
   git push|pull [args]              Run pass git, encrypting and decrypting the vault
@@ -381,6 +447,8 @@ passs_main() {
 		*) lint ;;
 		esac
 		;;
+	init) reencrypt "$@" ;;
+	changelog) changelog ;;
 	git)
 		case "$2" in
 		push) vault_seal && pass "$@" ;;

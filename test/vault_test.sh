@@ -436,4 +436,19 @@ test_vault_pass_snapshot_fails_skips_pass_and_cleans_up() {
 	assertEquals "" "$(ls "$STUB_STORE_DIR/.git")"
 }
 
+test_passs_main_init_reencrypts_then_seals_the_vault() {
+	stub_recording pass vault_seal
+	run passs_main init foo bar
+	assert_success
+	assert_calls "$(printf '%s\n%s' "pass init foo bar" "vault_seal ")"
+}
+
+test_passs_main_init_leaves_the_vault_if_pass_init_fails() {
+	stub_failing pass
+	stub_recording vault_seal
+	run passs_main init foo
+	assert_failure
+	assert_calls "pass init foo"
+}
+
 . "$(command -v shunit2 || echo /usr/share/shunit2/shunit2)"
